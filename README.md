@@ -1,4 +1,4 @@
-# OverTheWire Bandit — Write-ups (níveis 0 a 17)
+# OverTheWire Bandit — Write-ups (níveis 0 a 20)
 
 Resolução dos desafios do [Bandit](https://overthewire.org/wargames/bandit/), wargame do OverTheWire focado em Linux. O objetivo deste repositório é registrar **o raciocínio e os comandos** usados em cada nível, praticando habilidades que uso no dia a dia de um analista de SOC: navegação no terminal, busca e filtragem de arquivos, codificação/decodificação de dados, SSH, TLS e varredura de portas.
 
@@ -17,6 +17,9 @@ Resolução dos desafios do [Bandit](https://overthewire.org/wargames/bandit/), 
 | Codificação e "criptografia" simples | `base64 -d`, `tr` (ROT13) | 10–11 |
 | Arquivos comprimidos e hexdump | `xxd -r`, `file`, `gunzip`, `bunzip2`, `tar` | 12 |
 | Rede | `nc`, `openssl s_client`, `nmap -sV` | 14–16 |
+| Comparação de arquivos | `diff` | 17 |
+| Execução remota via SSH | `ssh <host> <comando>` | 18 |
+| Permissões especiais e privilégio | binário setuid | 19 |
 
 ---
 
@@ -333,6 +336,57 @@ A porta respondeu com uma **chave privada SSH** (e não com uma senha), que salv
 
 ---
 
+## Level 17 → 18
+
+**Objetivo:** a senha está em `passwords.new` e é a única linha que mudou em relação a `passwords.old`.
+
+```bash
+ls
+diff passwords.new passwords.old
+```
+
+![17-18-diff](prints/17-18-diff.png)
+
+O `diff` compara os dois arquivos linha a linha. A saída `42c42` indica que a linha 42 foi alterada (*changed*). As linhas com `<` vêm do primeiro arquivo informado (`passwords.new`) e as com `>` vêm do segundo (`passwords.old`). Como o `passwords.new` foi passado primeiro, a senha é a linha marcada com `<`.
+
+---
+
+## Level 18 → 19
+
+**Objetivo:** a senha está no arquivo `readme`, mas o `.bashrc` foi modificado para encerrar a sessão logo após o login via SSH.
+
+```bash
+ssh bandit18@bandit.labs.overthewire.org -p 2220 cat readme
+```
+
+![18-19-ssh-command](prints/18-19-ssh-command.png)
+
+O `.bashrc` só é executado quando o servidor abre um **shell interativo**. Ao passar um comando no fim do `ssh`, o servidor executa só esse comando, devolve a saída e encerra a conexão, sem abrir o shell interativo. Assim, o logout forçado nunca chega a rodar.
+
+---
+
+## Level 19 → 20
+
+**Objetivo:** usar o binário setuid do diretório home para ler a senha em `/etc/bandit_pass/bandit20`.
+
+```bash
+ls
+./bandit20-do
+./bandit20-do cat /etc/bandit_pass/bandit20
+```
+
+![19-20-setuid](prints/19-20-setuid.png)
+
+Um binário com o bit **setuid** roda com as permissões do **dono do arquivo**, e não de quem o executa. O `bandit20-do` pertence ao `bandit20` e executa o comando recebido como argumento. Por isso, o `cat` rodou como `bandit20` e conseguiu ler um arquivo que o `bandit19` não teria permissão de abrir.
+
+É o mesmo princípio de um vetor clássico de **escalonamento de privilégio** no Linux. Uma forma comum de procurar esses binários num sistema é:
+
+```bash
+find / -perm -4000 -type f 2>/dev/null
+```
+
+---
+
 ## Aprendizados
 
 - **Nomes de arquivo "estranhos"** (`-`, espaços, `--`, ocultos) exigem atenção a como o shell interpreta argumentos.
@@ -341,6 +395,8 @@ A porta respondeu com uma **chave privada SSH** (e não com uma senha), que salv
 - **Codificação ≠ criptografia:** base64 e ROT13 só disfarçam o dado.
 - **Reconhecimento de rede:** `nmap -sV` mostra não só quais portas estão abertas, mas o que roda nelas, que é o primeiro passo antes de interagir com um serviço.
 - **Chaves SSH** precisam de permissões restritas, ou o cliente se recusa a usá-las.
+- **Shell interativo ≠ comando remoto:** o `.bashrc` só roda no primeiro caso, o que permite contornar um logout forçado.
+- **Setuid** faz um programa rodar com o privilégio do dono; um binário setuid mal configurado é caminho direto para escalonamento de privilégio.
 
 ## Ambiente
 
